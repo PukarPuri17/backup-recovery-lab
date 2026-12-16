@@ -1,0 +1,15 @@
+name: Recovery drill
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: "0 6 * * 1" }]   # every Monday, so a broken restore shows up before it is needed
+permissions: { contents: read }
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: shellcheck lab.sh backup/*.sh
+      - run: ./lab.sh drill
+      - run: cat docs/drill-results.md >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,62 @@
+# A small office (file share + database) and its backups.
+#
+#   files, db  --backup-->  vault (append-only)  --keeper-->  offsite
+#
+# Three networks keep the parts apart: the office cannot reach the offsite copy at all.
+services:
+  files:                       # Windows-style file share: \\host\office
+    build: files
+    environment: { SMB_PASSWORD: "${SMB_PASSWORD}" }
+    volumes: ["files:/srv/office"]
+    networks: [office]
+    restart: unless-stopped
+
+  db:                          # equipment inventory
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: inventory }
+    volumes: ["db:/var/lib/postgresql/data", "./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    networks: [office]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "inventory"]
+      interval: 2s
+      retries: 60
+
+  backup:                      # every hour: dump the database, send both to the vault
+    build: backup
+    command: ["crond", "-f", "-l", "8"]
+    environment: &restic
+      RESTIC_PASSWORD: "${RESTIC_PASSWORD}"
+      RESTIC_REPOSITORY: "rest:http://office:${VAULT_PASSWORD}@vault:8000/office"
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: inventory
+      PGPASSWORD: "${DB_PASSWORD}"
+      SMB_PASSWORD: "${SMB_PASSWORD}"
+    volumes: ["files:/srv/office", "./backup/crontab.backup:/etc/crontabs/root:ro"]
+    networks: [office, backup]
+    restart: unless-stopped
+
+  vault:                       # accepts new backups, refuses to change or delete old ones
+    image: restic/rest-server:0.14.0
+    environment: { OPTIONS: "--append-only --private-repos" }
+    volumes: ["vault:/data"]
+    networks: [backup]
+    restart: unless-stopped
+
+  keeper:                      # nightly: test the vault, copy it offsite, remove old backups
+    build: backup
+    command: ["crond", "-f", "-l", "8"]
+    environment:
+      RESTIC_PASSWORD: "${RESTIC_PASSWORD}"
+      RESTIC_REPOSITORY: /vault/office
+    volumes: ["vault:/vault", "offsite:/offsite", "./backup/crontab.keeper:/etc/crontabs/root:ro"]
+    networks: [offsite]
+    restart: unless-stopped
+
+networks:
+  office:
+  backup: { internal: true }
+  offsite: { internal: true }
+
+volumes: { files: , db: , vault: , offsite: }
