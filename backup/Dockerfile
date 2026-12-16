@@ -1,4 +1,4 @@
 FROM postgres:17-alpine
 RUN apk add --no-cache restic jq samba-client
-COPY *.sh /usr/local/bin/
+COPY --chmod=755 *.sh /usr/local/bin/
 ENTRYPOINT []
