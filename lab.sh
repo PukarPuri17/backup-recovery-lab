@@ -2,6 +2,7 @@
 # ./lab.sh up      start the office and its backups (creates passwords and sample files the first time)
 # ./lab.sh drill   break things on purpose, recover them and time it (writes docs/drill-results.md)
 # ./lab.sh down    stop and delete everything, backups included
+# shellcheck disable=SC2016  # the single-quoted scripts expand inside the containers, on purpose
 set -euo pipefail
 cd "$(dirname "$0")"
 export COMPOSE_PROJECT_NAME=office MSYS_NO_PATHCONV=1
